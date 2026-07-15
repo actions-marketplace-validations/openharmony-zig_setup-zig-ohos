@@ -4,7 +4,7 @@ inputs:
   tag:
     description: 'Zig OHOS release tag'
     required: false
-    default: '0.16.0-dev.312+164c598cd'
+    default: '0.16.0'
   cache:
     description: "Whether to cache the Zig installation or not"
     required: false

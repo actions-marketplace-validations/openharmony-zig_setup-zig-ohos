@@ -8,23 +8,43 @@ set -eux
 # Base URL for Zig OHOS releases
 URL_BASE="https://github.com/openharmony-zig/zig-patch/releases/download"
 
-# Determine platform and set OS_FILENAME
-if [[ "$OSTYPE" == "linux-musl"* ]]; then
-    OS_FILENAME="zig-x86_64-linux-musl-baseline.tar.gz"
+# Determine platform and set the archive basename
+if [[ "$OSTYPE" == "linux-ohos"* ]] || [[ "$OSTYPE" == "ohos"* ]]; then
+    case "$(uname -m)" in
+        aarch64|arm64)
+            OS_ARCHIVE_BASENAME="zig-aarch64-linux-ohos-baseline"
+            OS="ohos-arm64"
+            ;;
+        arm|armv7l|armeabi-v7a)
+            OS_ARCHIVE_BASENAME="zig-arm-linux-ohoseabi-generic+v7a"
+            OS="ohos-arm"
+            ;;
+        x86_64|amd64)
+            OS_ARCHIVE_BASENAME="zig-x86_64-linux-ohos-baseline"
+            OS="ohos-x86_64"
+            ;;
+        *)
+            echo "Error: Unsupported OpenHarmony architecture: $(uname -m)"
+            echo "Supported OpenHarmony architectures: aarch64, armv7a, x86_64"
+            exit 1
+            ;;
+    esac
+elif [[ "$OSTYPE" == "linux-musl"* ]]; then
+    OS_ARCHIVE_BASENAME="zig-x86_64-linux-musl-baseline"
     OS="linux-musl"
 elif [[ "$OSTYPE" == "linux-gnu"* ]]; then
-    OS_FILENAME="zig-x86_64-linux-gnu-baseline.tar.gz"
+    OS_ARCHIVE_BASENAME="zig-x86_64-linux-gnu-baseline"
     OS="linux-gnu"
 elif [[ "$OSTYPE" == "darwin"* ]]; then
     if [[ $(uname -m) == 'arm64' ]]; then
-        OS_FILENAME="zig-aarch64-macos-none-baseline.tar.gz"
+        OS_ARCHIVE_BASENAME="zig-aarch64-macos-none-baseline"
         OS="macos-arm64"
     else
         echo "Error: Only ARM64 macOS is supported"
         exit 1
     fi
 elif [[ "$OSTYPE" == "cygwin" ]] || [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "win32" ]]; then
-    OS_FILENAME="zig-x86_64-windows-gnu-baseline.tar.gz"
+    OS_ARCHIVE_BASENAME="zig-x86_64-windows-gnu-baseline"
     OS="windows"
 else
     echo "Error: Unsupported OS type. Supported platforms:"
@@ -32,6 +52,9 @@ else
     echo "  - x86_64 Windows"
     echo "  - x86_64 Linux (musl)"
     echo "  - x86_64 Linux (gnu)"
+    echo "  - aarch64 OpenHarmony"
+    echo "  - armv7a OpenHarmony"
+    echo "  - x86_64 OpenHarmony"
     exit 1
 fi
 
@@ -105,8 +128,28 @@ fi
 # URL encode the tag for proper download URL
 ENCODED_TAG=$(echo "$INPUT_TAG" | sed 's/+/%2B/g')
 
-# Construct download URL
-DOWNLOAD_URL="${URL_BASE}/${ENCODED_TAG}/${OS_FILENAME}"
+# Prefer the xz archive, while retaining compatibility with older releases
+# that only provide a gz archive.
+XZ_DOWNLOAD_URL="${URL_BASE}/${ENCODED_TAG}/${OS_ARCHIVE_BASENAME}.tar.xz"
+GZ_DOWNLOAD_URL="${URL_BASE}/${ENCODED_TAG}/${OS_ARCHIVE_BASENAME}.tar.gz"
+
+archive_exists() {
+    curl -L --fail --silent --head --max-time 60 --output /dev/null "$1" 2>/dev/null
+}
+
+if archive_exists "$XZ_DOWNLOAD_URL"; then
+    DOWNLOAD_URL="$XZ_DOWNLOAD_URL"
+    ARCHIVE_FILE="zig-ohos.tar.xz"
+elif archive_exists "$GZ_DOWNLOAD_URL"; then
+    DOWNLOAD_URL="$GZ_DOWNLOAD_URL"
+    ARCHIVE_FILE="zig-ohos.tar.gz"
+else
+    echo "Error: No Zig OHOS archive found for ${OS} at tag ${INPUT_TAG}"
+    echo "Checked:"
+    echo "  - ${XZ_DOWNLOAD_URL}"
+    echo "  - ${GZ_DOWNLOAD_URL}"
+    exit 1
+fi
 
 echo "Downloading Zig OHOS from ${DOWNLOAD_URL}"
 
@@ -115,7 +158,7 @@ RETRY_COUNT=0
 MAX_RETRIES=3
 
 while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
-    if curl -L --fail --show-error --silent --max-time 300 -o "zig-ohos.tar.gz" "$DOWNLOAD_URL"; then
+    if curl -L --fail --show-error --silent --max-time 300 -o "$ARCHIVE_FILE" "$DOWNLOAD_URL"; then
         echo "Download completed successfully"
         break
     else
@@ -133,14 +176,14 @@ while [[ $RETRY_COUNT -lt $MAX_RETRIES ]]; do
 done
 
 # Verify download
-if [[ ! -f "zig-ohos.tar.gz" ]] || [[ ! -s "zig-ohos.tar.gz" ]]; then
+if [[ ! -f "$ARCHIVE_FILE" ]] || [[ ! -s "$ARCHIVE_FILE" ]]; then
     echo "Error: Downloaded file is missing or empty"
     exit 1
 fi
 
 # Extract the archive
 echo "Extracting Zig OHOS..."
-tar -xf "zig-ohos.tar.gz"
+tar -xf "$ARCHIVE_FILE"
 
 # Find the extracted directory (should start with 'zig-')
 ZIG_EXTRACTED_DIR=$(find . -maxdepth 1 -name "zig-*" -type d | head -n 1)
@@ -148,7 +191,7 @@ ZIG_EXTRACTED_DIR=$(find . -maxdepth 1 -name "zig-*" -type d | head -n 1)
 if [[ -z "$ZIG_EXTRACTED_DIR" ]]; then
     echo "Error: Could not find extracted Zig directory"
     echo "Archive contents:"
-    tar -tzf "zig-ohos.tar.gz" | head -10
+    tar -tf "$ARCHIVE_FILE" | head -10
     exit 1
 fi
 
@@ -166,7 +209,7 @@ else
 fi
 
 # Clean up the archive
-rm "zig-ohos.tar.gz"
+rm "$ARCHIVE_FILE"
 
 # Make sure the executable is executable (for Unix-like systems)
 if [[ "$OS" != "windows" ]]; then

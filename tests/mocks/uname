@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+
+set -eu
+
+if [[ "${1:-}" == "-m" ]]; then
+    printf '%s\n' "$MOCK_UNAME_M"
+else
+    /usr/bin/uname "$@"
+fi

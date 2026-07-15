@@ -25,7 +25,7 @@ jobs:
 
 | Name  | Type    | Default                  | Description                                                                                    |
 | ----- | ------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| tag   | String  | 0.16.0-dev.312+164c598cd | zig version which will download from [zig-patch](https://github.com/openharmony-zig/zig-patch) |
+| tag   | String  | 0.16.0                   | zig version which will download from [zig-patch](https://github.com/openharmony-zig/zig-patch) |
 | cache | Boolean | true                     | Uses the GitHub actions cache to cache the SDK when enabled.                                   |
 
 ## Support Platforms
@@ -34,6 +34,12 @@ jobs:
 - [x] x86_64 window
 - [x] x86_64 linux for musl
 - [x] x86_64 linux for gnu
+- [x] aarch64 OpenHarmony
+- [x] armv7a OpenHarmony
+- [x] x86_64 OpenHarmony
+
+The installer prefers `.tar.xz` release assets and falls back to `.tar.gz` for
+older releases. It exits with an error when neither archive is available.
 
 ## License
 
